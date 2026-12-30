@@ -2,9 +2,9 @@
   "name": "graphium",
   "displayName": "Graphium",
   "publisher": "KimathiSedegah",
-  "icon": "1.png",
-  "description": "Dependency graph generator for codebases",
-  "version": "0.2.4",
+  "icon": "media/logo.png",
+  "description": "Fluid dependency graph visualizer and circular dependency scanner for JS/TS codebases",
+  "version": "0.3.1",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -33,14 +33,13 @@
     "code-visualization"
   ],
   "files": [
-    "out/**",
+    "out/extension.js",
     "media/**",
     "src/webview/**",
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
-    "package.json",
-    "1.png"
+    "package.json"
   ],
   "main": "./out/extension.js",
   "capabilities": {
@@ -80,11 +79,15 @@
       },
       {
         "command": "graphium.exportGraph",
-        "title": "Graphium: Export Graph"
+        "title": "Graphium: Export Graph (PNG)"
+      },
+      {
+        "command": "graphium.exportMermaid",
+        "title": "Graphium: Export Graph (Mermaid)"
       },
       {
         "command": "graphium.toggleFilter",
-        "title": "Graphium: Toggle Filter"
+        "title": "Graphium: Focus Filter"
       }
     ]
   },
@@ -97,7 +100,7 @@
     "watch:tsc": "tsc --noEmit --watch --project tsconfig.json",
     "package-ext": "node esbuild.js --production",
     "pretest": "npm run compile",
-    "test": "npm run compile",
+    "test": "node -e \"require('esbuild').buildSync({entryPoints:['packages/core/test/core.test.ts'],bundle:true,platform:'node',format:'cjs',outfile:'out/core.test.cjs'})\" && node --test out/core.test.cjs",
     "package": "vsce package",
     "publish": "vsce publish"
   },
@@ -112,13 +115,6 @@
   },
   "dependencies": {
     "@babel/parser": "^7.24.0",
-    "@babel/traverse": "^7.24.0",
-    "@popperjs/core": "^2.11.8",
-    "cose-base": "^2.2.0",
-    "cytoscape": "^3.33.1",
-    "cytoscape-fcose": "^2.2.0",
-    "cytoscape-popper": "^4.0.1",
-    "layout-base": "^2.0.1",
-    "tippy.js": "^6.3.7"
+    "@babel/traverse": "^7.24.0"
   }
 }

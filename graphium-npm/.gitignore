@@ -1,6 +1,14 @@
 node_modules/
 dist/
 *.tsbuildinfo
+*.tgz
+dependency.html
+templates/graph.css
+templates/graph.js
+templates/libs/
+.npmrc
+.env
+.env.*
 .DS_Store
 *.log
 npm-debug.log*

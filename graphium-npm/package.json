@@ -1,13 +1,14 @@
 {
-  "name": "@sedegah/graphium-cli",
-  "version": "0.5.3",
-  "description": "CLI tool to generate dependency graphs as HTML pages",
+  "name": "graphium-cli",
+  "version": "0.6.0",
+  "description": "CLI tool to generate fluid interactive dependency graphs, JSON reports, and Mermaid diagrams for JS/TS codebases",
   "main": "dist/cli.js",
   "bin": {
     "graphium": "dist/cli.js"
   },
   "scripts": {
-    "build": "tsc",
+    "check-types": "tsc --noEmit",
+    "build": "npm run check-types && node esbuild.js",
     "start": "node dist/cli.js",
     "prepublishOnly": "npm run build"
   },
@@ -29,12 +30,13 @@
     "url": "https://github.com/sedegah/Graphium/issues"
   },
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com",
+    "registry": "https://registry.npmjs.org/",
     "access": "public"
   },
   "devDependencies": {
     "@types/babel__traverse": "^7.28.0",
     "@types/node": "^20.0.0",
+    "esbuild": "^0.27.3",
     "typescript": "^5.0.0"
   },
   "files": [

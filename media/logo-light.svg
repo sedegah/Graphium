@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none" role="img" aria-label="Graphium logo">
+  <rect width="256" height="256" fill="#FFFFFF"/>
+  <path d="M64 64L104 104M152 152L192 192" stroke="#D9531E" stroke-width="20" stroke-linecap="round"/>
+  <path d="M64 64H192L64 192H192" stroke="#111418" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="64" cy="64" r="22" fill="#111418"/>
+  <circle cx="64" cy="192" r="22" fill="#111418"/>
+  <circle cx="192" cy="64" r="22" fill="#111418"/>
+  <circle cx="192" cy="192" r="22" fill="#111418"/>
+</svg>

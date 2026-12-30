@@ -1,248 +1,181 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { parseFileForDependencies, FileMetadata } from './parser/jsParser';
+import {
+    CacheEntry,
+    GraphResult,
+    MAX_SCAN_FILES,
+    discoverSourceFiles,
+    escapeForInlineScript,
+    escapeHtml,
+    scanFilesForGraph,
+    toMermaid
+} from '../../packages/core/src';
 
-// Cache: file path → last modified + parsed data
-interface CacheEntry {
-    mtime: number;
-    metadata: FileMetadata;
+export type CliOutputFormat = 'html' | 'json' | 'mermaid';
+
+export interface GenerateOptions {
+    format?: CliOutputFormat;
+    excludes?: string[];
+    selfContained?: boolean;
 }
 
 const parseCache = new Map<string, CacheEntry>();
-const MAX_SCAN_FILES = 4000;
-const YIELD_EVERY = 25;
 
-async function yieldToEventLoop() {
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-}
+const CDN_LIBS = [
+    '<link rel="stylesheet" href="https://unpkg.com/tippy.js@6.3.7/dist/tippy.css"/>',
+    '<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js"></script>',
+    '<script src="https://unpkg.com/layout-base@2.0.1/layout-base.js"></script>',
+    '<script src="https://unpkg.com/cose-base@2.2.0/cose-base.js"></script>',
+    '<script src="https://unpkg.com/cytoscape-fcose@2.2.0/cytoscape-fcose.js"></script>',
+    '<script src="https://unpkg.com/@popperjs/core@2.11.8/dist/umd/popper.min.js"></script>',
+    '<script src="https://unpkg.com/tippy.js@6.3.7/dist/tippy.umd.min.js"></script>',
+    '<script src="https://unpkg.com/cytoscape-popper@2.0.0/cytoscape-popper.js"></script>'
+].join('\n    ');
 
-function escapeForInlineScript(json: string): string {
-    return json.replace(/<\//g, '<\\/').replace(/<!--/g, '<\\!--');
+function loadSelfContainedLibs(): string | null {
+    const candidateDirs = [
+        path.join(__dirname, '..', 'templates', 'libs'),
+        path.join(__dirname, '..', '..', 'src', 'webview', 'libs')
+    ];
+
+    const libDir = candidateDirs.find(dir => fs.existsSync(path.join(dir, 'cytoscape.min.js')));
+    if (!libDir) {
+        return null;
+    }
+
+    const cssFile = path.join(libDir, 'tippy.css');
+    const jsFiles = [
+        'cytoscape.min.js',
+        'layout-base.js',
+        'cose-base.js',
+        'cytoscape-fcose.js',
+        'popper.min.js',
+        'tippy.umd.min.js',
+        'cytoscape-popper.js'
+    ];
+
+    const parts: string[] = [];
+    if (fs.existsSync(cssFile)) {
+        const css = fs.readFileSync(cssFile, 'utf-8');
+        parts.push(`<style>${css}</style>`);
+    }
+
+    for (const file of jsFiles) {
+        const full = path.join(libDir, file);
+        if (!fs.existsSync(full)) {
+            return null;
+        }
+        const js = escapeForInlineScript(fs.readFileSync(full, 'utf-8'));
+        parts.push(`<script>${js}</script>`);
+    }
+
+    return parts.join('\n    ');
 }
 
 export async function generateDependencyGraph(
     scanPath: string,
-    outputPath: string
-): Promise<void> {
-    console.log(`[INFO] Scanning directory: ${scanPath}`);
-    
+    outputPath: string,
+    options: GenerateOptions = {}
+): Promise<GraphResult | null> {
+    const format = options.format || 'html';
     const rootPath = path.resolve(scanPath);
-    
+
     if (!fs.existsSync(rootPath)) {
         throw new Error(`Path does not exist: ${scanPath}`);
     }
 
-    // Find all JS/TS files
-    const files = findFiles(rootPath);
-    
+    const log = (msg: string) => {
+        // Keep stdout clean when streaming JSON/Mermaid to stdout
+        if (!outputPath && (format === 'json' || format === 'mermaid')) {
+            console.error(msg);
+        } else {
+            console.log(msg);
+        }
+    };
+
+    log(`[INFO] Scanning directory: ${rootPath}`);
+
+    const { files, totalFound, truncated } = discoverSourceFiles(
+        rootPath,
+        options.excludes || [],
+        MAX_SCAN_FILES
+    );
+
     if (files.length === 0) {
-        console.log('[INFO] No source files found to scan.');
-        return;
+        log('[INFO] No source files found to scan.');
+        return null;
     }
 
-    if (files.length > MAX_SCAN_FILES) {
-        console.log(`[WARN] Large workspace detected. Scanning first ${MAX_SCAN_FILES} files out of ${files.length}.`);
+    if (truncated) {
+        log(`[WARN] Large workspace detected. Scanning first ${MAX_SCAN_FILES} files out of ${totalFound}.`);
     }
 
-    const scanFiles = files.slice(0, MAX_SCAN_FILES);
-    
-    console.log(`[INFO] Parsing ${scanFiles.length} files...`);
-    
-    const dependencyMap: Record<string, FileMetadata> = {};
+    log(`[INFO] Parsing ${files.length} files...`);
 
-    for (let i = 0; i < scanFiles.length; i++) {
-        const file = scanFiles[i];
-        try {
-            const relativePath = path.relative(rootPath, file).replace(/\\/g, '/');
-            const stats = fs.statSync(file);
-            const mtime = stats.mtimeMs;
-
-            const cached = parseCache.get(file);
-
-            if (cached && cached.mtime === mtime) {
-                dependencyMap[relativePath] = cached.metadata;
-            } else {
-                const metadata = parseFileForDependencies(file, rootPath);
-                parseCache.set(file, { mtime, metadata });
-                dependencyMap[relativePath] = metadata;
-            }
-        } catch (e) {
-            console.error(`[Graphium] Error parsing file ${file}`, e);
+    const result = await scanFilesForGraph({
+        rootPath,
+        files,
+        cache: parseCache,
+        onError: (file, err) => {
+            console.error(`[Graphium] Error parsing file ${file}`, err);
         }
+    });
 
-        if (i % YIELD_EVERY === 0) {
-            console.log(`[INFO] Progress: Parsing files ${i + 1}/${scanFiles.length}`);
-            await yieldToEventLoop();
-        }
+    if (!result) {
+        return null;
     }
 
-    console.log(`[INFO] Successfully parsed ${Object.keys(dependencyMap).length} files`);
-    console.log(`[INFO] Detecting circular dependencies...`);
-
-    const cycles = detectCycles(dependencyMap);
-    
-    if (cycles.length > 0) {
-        console.log(`[WARN] Found ${cycles.length} circular dependencies`);
+    log(`[INFO] Parsed ${result.metrics.totalFiles} files, ${result.metrics.totalEdges} edges`);
+    if (result.cycleGroups.length > 0) {
+        log(`[WARN] Found ${result.cycleGroups.length} circular dependency group(s) (${result.cycles.length} cycle edges)`);
     } else {
-        console.log(`[INFO] No circular dependencies detected`);
+        log('[INFO] No circular dependencies detected');
     }
 
-    // Generate HTML
-    const html = generateHTML(scanPath, dependencyMap, cycles);
-    
-    fs.writeFileSync(outputPath, html, 'utf-8');
-    console.log(`[INFO] Dependency graph generated: ${outputPath}`);
-}
-
-function findFiles(rootPath: string): string[] {
-    const results: string[] = [];
-    // Updated exclude patterns to match VS Code version
-    const excludeDirs = new Set(['node_modules', 'out', 'dist', '.next', 'coverage', '.git', 'src/webview/libs', 'media', 'build', '__pycache__', '.vscode']);
-
-    function scan(dir: string) {
-        if (results.length >= MAX_SCAN_FILES) {
-            return;
-        }
-
-        try {
-            const entries = fs.readdirSync(dir, { withFileTypes: true });
-
-            for (const entry of entries) {
-                const fullPath = path.join(dir, entry.name);
-
-                if (entry.isDirectory()) {
-                    // Check if directory should be excluded
-                    const relativePath = path.relative(rootPath, fullPath).replace(/\\/g, '/');
-                    const shouldExclude = excludeDirs.has(entry.name) || 
-                                        entry.name.startsWith('.') ||
-                                        excludeDirs.has(relativePath);
-                    
-                    if (!shouldExclude) {
-                        scan(fullPath);
-                    }
-                } else if (entry.isFile()) {
-                    const ext = path.extname(entry.name);
-                    if (['.js', '.ts', '.jsx', '.tsx'].includes(ext) && 
-                        !entry.name.endsWith('.d.ts') && 
-                        !entry.name.endsWith('.min.js')) {
-                        results.push(fullPath);
-                    }
-                }
-            }
-        } catch (e) {
-            // Skip directories we can't read
-        }
+    let outputContent: string;
+    if (format === 'json') {
+        outputContent = JSON.stringify(result, null, 2) + '\n';
+    } else if (format === 'mermaid') {
+        outputContent = toMermaid(result);
+    } else {
+        outputContent = generateHTML(rootPath, result, Boolean(options.selfContained));
     }
 
-    scan(rootPath);
-    return results;
-}
-
-function detectCycles(dependencyMap: Record<string, FileMetadata>): [string, string][] {
-    const localFiles = new Set(Object.keys(dependencyMap));
-    const cycles: [string, string][] = [];
-    const visited = new Set<string>();
-    const recStack = new Set<string>();
-
-    function detectCycle(node: string) {
-        if (!visited.has(node)) {
-            visited.add(node);
-            recStack.add(node);
-
-            const deps = dependencyMap[node]?.dependencies || [];
-            for (const dep of deps) {
-                if (!localFiles.has(dep.path)) {
-                    continue;
-                }
-                if (!visited.has(dep.path)) {
-                    detectCycle(dep.path);
-                } else if (recStack.has(dep.path)) {
-                    cycles.push([node, dep.path]);
-                }
-            }
-        }
-        recStack.delete(node);
+    if (outputPath) {
+        fs.writeFileSync(outputPath, outputContent, 'utf-8');
+        log(`[INFO] Output written to: ${outputPath}`);
+    } else {
+        process.stdout.write(outputContent);
     }
 
-    const nodes = Object.keys(dependencyMap);
-    for (let i = 0; i < nodes.length; i++) {
-        detectCycle(nodes[i]);
-        
-        if (i % YIELD_EVERY === 0) {
-            console.log(`[INFO] Progress: Detecting cycles ${i + 1}/${nodes.length}`);
-        }
-    }
-
-    return cycles;
+    return result;
 }
 
 function generateHTML(
-    projectName: string,
-    dependencyMap: Record<string, FileMetadata>,
-    cycles: [string, string][]
+    rootPath: string,
+    result: GraphResult,
+    selfContained: boolean
 ): string {
-    const templatePath = path.join(__dirname, '..', 'templates', 'graph.html');
+    const templatesDir = path.join(__dirname, '..', 'templates');
+    const templatePath = path.join(templatesDir, 'graph.html');
     let html = fs.readFileSync(templatePath, 'utf-8');
 
-    // Convert dependency map to Cytoscape elements
-    const elements: any[] = [];
-    const localFiles = new Set(Object.keys(dependencyMap));
+    const sharedCss = fs.readFileSync(path.join(templatesDir, 'graph.css'), 'utf-8');
+    const sharedJs = fs.readFileSync(path.join(templatesDir, 'graph.js'), 'utf-8');
 
-    // Add nodes
-    for (const [filePath, metadata] of Object.entries(dependencyMap)) {
-        const fileName = path.basename(filePath);
-        const ext = path.extname(filePath);
-        const type = ext === '.ts' || ext === '.tsx' ? 'typescript' : 'javascript';
+    const projectBaseName = path.basename(rootPath) || 'Project';
+    const libScripts = (selfContained && loadSelfContainedLibs()) || CDN_LIBS;
 
-        elements.push({
-            data: {
-                id: filePath,
-                label: fileName,
-                path: filePath,
-                type: type,
-                classes: metadata.classes.length,
-                functions: metadata.functions.length,
-                exports: metadata.exports.length
-            }
-        });
-    }
-
-    // Add edges
-    for (const [sourceFile, metadata] of Object.entries(dependencyMap)) {
-        for (const dep of metadata.dependencies) {
-            if (localFiles.has(dep.path)) {
-                elements.push({
-                    data: {
-                        source: sourceFile,
-                        target: dep.path,
-                        symbols: dep.symbols.join(', ')
-                    }
-                });
-            }
-        }
-    }
-
-    // Calculate stats
-    const fileCount = Object.keys(dependencyMap).length;
-    const fileStats = {
-        ts: Object.keys(dependencyMap).filter(f => f.endsWith('.ts') || f.endsWith('.tsx')).length,
-        js: Object.keys(dependencyMap).filter(f => f.endsWith('.js') || f.endsWith('.jsx')).length,
-        edges: elements.filter(e => e.data.source).length
-    };
-
-    // Escape JSON for inline script
-    const escapeForInlineScript = (json: string): string => {
-        return json.replace(/<\//g, '<\\/').replace(/<!--/g, '<\\!--');
-    };
-
-    const projectBaseName = path.basename(projectName);
-
-    html = html.replaceAll('{{PROJECT_NAME}}', projectBaseName);
-    html = html.replaceAll('{{FILE_COUNT}}', fileCount.toString());
-    html = html.replaceAll('{{TS_COUNT}}', fileStats.ts.toString());
-    html = html.replaceAll('{{JS_COUNT}}', fileStats.js.toString());
-    html = html.replaceAll('{{EDGE_COUNT}}', fileStats.edges.toString());
-    html = html.replace('<!--CYTOSCAPE_ELEMENTS-->', escapeForInlineScript(JSON.stringify(elements)));
+    html = html
+        .replaceAll('{{PROJECT_NAME_HTML}}', escapeHtml(projectBaseName))
+        .replace('<!--LIB_SCRIPTS-->', () => libScripts)
+        .replace('/*SHARED_CSS*/', () => sharedCss)
+        .replace('<!--GRAPH_DATA_JSON-->', () => escapeForInlineScript(JSON.stringify(result.dependencyMap)))
+        .replace('<!--CYCLE_DATA_JSON-->', () => escapeForInlineScript(JSON.stringify(result.cycles)))
+        .replace('<!--CYCLE_GROUPS_JSON-->', () => escapeForInlineScript(JSON.stringify(result.cycleGroups)))
+        .replace('<!--METRICS_JSON-->', () => escapeForInlineScript(JSON.stringify(result.metrics)))
+        .replace('<!--PROJECT_NAME_JSON-->', () => escapeForInlineScript(JSON.stringify(projectBaseName)))
+        .replace('/*SHARED_JS*/', () => escapeForInlineScript(sharedJs));
 
     return html;
 }

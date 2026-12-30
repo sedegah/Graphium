@@ -1,46 +1,63 @@
-# Graphium
+<p align="center">
+  <img src="media/logo-lockup-dark.png" alt="Graphium" width="420">
+</p>
 
-Graphium visualizes file-level dependencies in JavaScript and TypeScript workspaces directly inside VS Code.
+<p align="center">
+  Fluid interactive dependency graphs, full cycle detection, and architecture insights for JavaScript and TypeScript codebases — in VS Code and from the CLI.
+</p>
 
-It helps you inspect architecture, spot circular dependencies, and export graph snapshots for reviews or documentation.
+## Highlights
 
-## Features
+- **Fluid spring-physics graph** — smooth eased layouts, damped spring dragging (`Physics` toggle), smooth Fit/Reset transitions, and automatic performance scaling for large repos.
+- **Accurate Babel AST engine** — shared core (`packages/core`) supporting ES imports, barrel re-exports (`export *` / `export { a } from './b'`), CommonJS `require`, dynamic `import()`, TypeScript `.js`→`.ts` remapping, `index.*` probing, and `tsconfig.json`/`jsconfig.json` path aliases (`@/*`, `baseUrl`).
+- **Complete circular dependency detection** — Tarjan's Strongly Connected Components (SCC) highlights every node and edge in multi-node cycles and self-loops.
+- **Direction-aware inspection** — click any node to highlight incoming dependents (green), outgoing dependencies (blue), and cycles (`#FF7A45`).
+- **Architecture Insights** — interactive panel listing Circular Dependencies, Top Hubs (most imported files), and Orphan Files (0 dependents).
+- **Folder clustering & filters** — group files into collapsible directory containers, filter live with `Ctrl/Cmd+K`, and toggle **Cycles** only.
+- **Exports** — high-resolution 2× PNG, Mermaid flowcharts (`.mmd`), and structured JSON reports.
+- **Multi-root & CI-ready** — VS Code multi-root workspaces plus CLI flags (`--fail-on-cycle`, `--json`, `--mermaid`, `--self-contained`, `--exclude`).
 
-- Interactive dependency graph rendered in a full-size webview.
-- Circular dependency detection with visual highlighting.
-- Fast scans with file modification time (`mtime`) caching.
-- Filter nodes by file name or path.
-- Reset graph layout and export the current view to PNG.
-
-## Commands
+## VS Code Commands
 
 - `Graphium: Generate Dependency Graph`
 - `Graphium: Refresh Graph`
-- `Graphium: Export Graph`
+- `Graphium: Export Graph (PNG)`
+- `Graphium: Export Graph (Mermaid)`
+- `Graphium: Focus Filter`
 
-## How To Use
+## CLI (`graphium-cli`)
 
-1. Open a JavaScript or TypeScript workspace.
-2. Run `Graphium: Generate Dependency Graph` from the Command Palette.
-3. Use the graph toolbar to filter nodes, reset layout, or export PNG.
-4. Click any node to open the corresponding file.
+```bash
+# Interactive HTML report (opens in browser)
+npx graphium-cli ./my-project
 
-## Notes
+# Offline self-contained HTML without opening browser
+npx graphium-cli ./my-project graph.html --no-open --self-contained
 
-- Graphium scans `*.js`, `*.jsx`, `*.ts`, and `*.tsx` files.
-- Common generated folders are excluded (`node_modules`, `dist`, `out`, `.next`, `coverage`, `.git`).
+# CI check: fail with exit code 2 on circular dependencies
+npx graphium-cli ./my-project --json --fail-on-cycle
+
+# Export Mermaid flowchart
+npx graphium-cli ./my-project graph.mmd --mermaid
+```
 
 ## Development
 
-- `npm install`
-- `npm run compile`
-- Press `F5` in VS Code to launch an Extension Development Host.
+```bash
+npm install
+npm run compile
+npm test
+npm --prefix graphium-npm install
+npm --prefix graphium-npm run build
+```
 
-## Packaging And Publish
+Press `F5` in VS Code to launch an Extension Development Host.
 
-- `npm run package` to build a `.vsix` package.
-- `npm run publish` to publish to the VS Code Marketplace.
+## Packaging & Publishing
+
+- **VS Code Marketplace**: `npm run package` (builds `.vsix`) and `npm run publish`
+- **npm / GitHub Packages**: `npm --prefix graphium-npm run build` and `npm --prefix graphium-npm publish`
 
 ## License
 
-MIT. See `LICENSE` for details.
+MIT — see [LICENSE](LICENSE).

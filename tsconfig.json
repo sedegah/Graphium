@@ -8,11 +8,16 @@
             "ES2022"
         ],
         "sourceMap": true,
-        "rootDir": "src",
-        "strict": true
+        "strict": true,
+        "noEmit": true
     },
+    "include": [
+        "src",
+        "packages/core/src"
+    ],
     "exclude": [
         "node_modules",
-        ".vscode-test"
+        ".vscode-test",
+        "graphium-npm"
     ]
 }

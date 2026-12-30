@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="240" viewBox="0 0 640 240" fill="none" role="img" aria-label="Graphium">
+  <rect width="640" height="240" fill="#FFFFFF"/>
+  <g transform="translate(56 40) scale(0.625)">
+    <path d="M64 64L104 104M152 152L192 192" stroke="#D9531E" stroke-width="20" stroke-linecap="round"/>
+    <path d="M64 64H192L64 192H192" stroke="#111418" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="64" cy="64" r="22" fill="#111418"/>
+    <circle cx="64" cy="192" r="22" fill="#111418"/>
+    <circle cx="192" cy="64" r="22" fill="#111418"/>
+    <circle cx="192" cy="192" r="22" fill="#111418"/>
+  </g>
+  <text x="236" y="150" fill="#111418" font-family="'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="600" font-size="84" letter-spacing="-2">Graphium</text>
+</svg>
