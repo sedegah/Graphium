@@ -28,9 +28,16 @@ const CDN_LIBS = [
     '<script src="https://unpkg.com/cose-base@2.2.0/cose-base.js"></script>',
     '<script src="https://unpkg.com/cytoscape-fcose@2.2.0/cytoscape-fcose.js"></script>',
     '<script src="https://unpkg.com/@popperjs/core@2.11.8/dist/umd/popper.min.js"></script>',
-    '<script src="https://unpkg.com/tippy.js@6.3.7/dist/tippy.umd.min.js"></script>',
-    '<script src="https://unpkg.com/cytoscape-popper@2.0.0/cytoscape-popper.js"></script>'
+    '<script src="https://unpkg.com/tippy.js@6.3.7/dist/tippy.umd.min.js"></script>'
 ].join('\n    ');
+
+/**
+ * Safely embeds raw JavaScript source code inside an HTML `<script>` tag
+ * without corrupting regex literals like `/</g`.
+ */
+function escapeRawJsForScriptTag(js: string): string {
+    return js.replace(/<\/(script)/gi, '<\\/$1');
+}
 
 function loadSelfContainedLibs(): string | null {
     const candidateDirs = [
@@ -50,8 +57,7 @@ function loadSelfContainedLibs(): string | null {
         'cose-base.js',
         'cytoscape-fcose.js',
         'popper.min.js',
-        'tippy.umd.min.js',
-        'cytoscape-popper.js'
+        'tippy.umd.min.js'
     ];
 
     const parts: string[] = [];
@@ -65,7 +71,7 @@ function loadSelfContainedLibs(): string | null {
         if (!fs.existsSync(full)) {
             return null;
         }
-        const js = escapeForInlineScript(fs.readFileSync(full, 'utf-8'));
+        const js = escapeRawJsForScriptTag(fs.readFileSync(full, 'utf-8'));
         parts.push(`<script>${js}</script>`);
     }
 
@@ -175,7 +181,7 @@ function generateHTML(
         .replace('<!--CYCLE_GROUPS_JSON-->', () => escapeForInlineScript(JSON.stringify(result.cycleGroups)))
         .replace('<!--METRICS_JSON-->', () => escapeForInlineScript(JSON.stringify(result.metrics)))
         .replace('<!--PROJECT_NAME_JSON-->', () => escapeForInlineScript(JSON.stringify(projectBaseName)))
-        .replace('/*SHARED_JS*/', () => escapeForInlineScript(sharedJs));
+        .replace('/*SHARED_JS*/', () => escapeRawJsForScriptTag(sharedJs));
 
     return html;
 }
