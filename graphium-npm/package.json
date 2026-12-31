@@ -10,7 +10,8 @@
     "check-types": "tsc --noEmit",
     "build": "npm run check-types && node esbuild.js",
     "start": "node dist/cli.js",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "publish:github": "node scripts/publish-github.js"
   },
   "keywords": [
     "dependency",
